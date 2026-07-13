@@ -1,0 +1,112 @@
+;;; Model uses imperial units: inch, psi, lbf, in/sec2
+
+
+;;; model setup
+model new
+model large-strain off
+model configure axisymmetry
+model configure mechanical
+model configure creep
+
+;;; domain, inch
+[innb = 1]
+[outb = 6]
+[uppb = 0]
+[botb = -10]
+
+;;; Used to control elements' size
+[grid_size = 0.1]  ;;; one element side length
+[x_size = int((outb-innb)/grid_size)]  ;;; How many elements in x direction
+[y_size = int((uppb-botb)/grid_size)]
+
+;;; create a 2d model domain
+zone create2d quadrilateral point 0 [innb] [botb] point 1 [outb] [botb]  point 2 [innb] [uppb] point 3 [outb],[uppb] ...
+                            size [x_size] [y_size] ratio 1.1 1
+
+;;; Save
+zone attach by-face
+;zone gridpoint merge tolerance-absolute 0.01
+model save 'cylindrical_hole_mesh.sav'
+
+;;; constitutive Models
+zone cmodel assign power
+;zone cmodel assign null range group 'Borehole' ;;; create the borehole using null zones
+
+;;; material properties
+[E  = 5.0e6]   ;;; psi
+[nu = 0.18]    ;;; -
+[aa = 6.69E-29]  ;;; psi-n sec-1
+[nn = 5.5]     ;;; -
+zone property young [E] poisson [nu]
+zone property constant-1 [aa]  exponent-1 [nn]
+
+;;; boundary conditions
+zone gridpoint fix velocity-y range position-y [botb] ;;; bottom vertical restraint--no movement in y direction
+zone gridpoint fix velocity-y range position-y [uppb] ;;; upper vertical restraint--no movement in y direction
+;zone face apply velocity-normal 0 range group 'Salt'
+;;; outer boundary: uniform far-field stress
+[P0 = 3.0e3]   ; psi                              <----------------------------------------------------because of using psi, stress reduction
+zone face apply stress-normal [-P0] range position-x [outb]
+
+;;; internal boundary: constant borehole pore pressure
+[Pi = 1.0e2]   ; psi                              <----------------------------------------------------because of using psi, stress reduction
+zone face apply stress-normal [-Pi] range position-x [innb] 
+
+;;; solve
+model solve elastic ratio 1e-6 unbalanced-maximum 1e-10
+model save "model_insitu_elstic.sav"
+
+;;;---- Initialization of displacement and velocity and creep-time ----
+;zone gridpoint initialize displacement (0,0)
+zone gridpoint initialize velocity (0,0)
+model creep time-total 0
+
+;;;------------------------ Creep Parameters --------------------------
+;;;Set Creep Parameters
+model creep active on
+model creep timestep starting 1E-10
+model creep timestep minimum 1E-10
+model creep timestep maximum 100;;1E-03
+model creep timestep lower-multiplier 1.05
+model creep timestep upper-multiplier 0.95
+model creep timestep upper-bound 5.0E-6
+model creep timestep lower-bound 1.0E-6
+model creep timestep latency 2
+model creep timestep automatic on
+
+model solve creep time-total 1
+Model Save 'cylindrical_hole_Creep_1s.sav'
+
+model solve creep time-total 1800 ; 30 minutes
+Model Save 'cylindrical_hole_Creep_1800s.sav'
+
+model solve creep time-total 10800 ; 3 hours
+Model Save 'cylindrical_hole_Creep_10800s.sav'
+
+;model solve creep time-total 10000000
+;Model Save 'cylindrical_hole_Creep_10000000s.sav'
+
+
+
+
+
+
+
+
+
+
+;;;; Build Sketch
+;sketch section rectangle point-1 ([innb],[botb]) point-2 ([outb],[uppb])
+;;sketch section rectangle point-1 (0,10) point-2 (2,0)
+;
+;;;; Meshing
+;sketch set automatic-zone direction construction edge 0.1
+;sketch block create automatic
+;
+;;;; Group
+;sketch block group 'Rock' slot '1' range id-list 1
+;;sketch block group 'Borehole' slot '2' range id-list 1
+;zone generate from-sketch
+;zone attach by-face
+;zone gridpoint merge tolerance-absolute 0.01
+;model save 'cylindrical_hole_mesh.sav'

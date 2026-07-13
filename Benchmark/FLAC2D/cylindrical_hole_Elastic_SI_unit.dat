@@ -1,0 +1,52 @@
+;;; Model uses imperial units: m, pa, m/sec2
+
+;;; model setup
+model new
+model large-strain off
+model configure axisymmetry
+model configure mechanical
+
+;;; domain, m
+[innb = 0.0254]  
+[outb = 0.1524]
+[uppb = 0]
+[botb = -0.254]
+
+;;; Used to control elements' size
+[grid_size = 0.00254]  ;;; one element side length
+[x_size = int((outb-innb)/grid_size)]  ;;; How many elements in x direction
+[y_size = int((uppb-botb)/grid_size)]
+
+;;; create a 2d model domain
+zone create2d quadrilateral point 0 [innb] [botb] point 1 [outb] [botb]  point 2 [innb] [uppb] point 3 [outb],[uppb] ...
+                            size [x_size] [y_size] ratio 1.1 1
+
+;;; Save
+zone attach by-face
+;zone gridpoint merge tolerance-absolute 0.01
+model save 'cylindrical_hole_mesh_SI.sav'
+
+;;; constitutive Models
+zone cmodel assign elastic
+;zone cmodel assign null range group 'Borehole' ;;; create the borehole using null zones
+
+;;; material properties
+[E  = 3.447e10]  ;;; pa
+[nu = 0.18]
+zone property young [E] poisson [nu]
+
+;;; boundary conditions
+zone gridpoint fix velocity-y range position-y [botb] ;;; bottom vertical restraint--no movement in y direction
+zone gridpoint fix velocity-y range position-y [uppb] ;;; upper vertical restraint--no movement in y direction
+
+;;; outer boundary: uniform far-field stress
+[P0 = 6.89e6]   ; pa
+zone face apply stress-normal [-P0] range position-x [outb]
+
+;;; internal boundary: constant borehole pore pressure
+[Pi = 3.45e6]   ; pa
+zone face apply stress-normal [-Pi] range position-x [innb] 
+
+;;; solve
+model solve convergence 1e-6 unbalanced-maximum 1e-10
+model save "cylindrical_hole_elastic_SI.sav"

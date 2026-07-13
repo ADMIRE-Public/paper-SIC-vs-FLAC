@@ -1,0 +1,177 @@
+;;; model uses imperial units: ft, psf, lbf, ft/sec2
+
+;;; model setup 
+model new
+model large-strain off
+model configure axisymmetry
+model configure mechanical
+model configure creep
+
+;;; domain parameters, ft
+[x1 = 30.48] ;     m, 100 ft
+[x2 = 579.12] ;    m, 1900 ft
+[x3 = 914.4] ;      m, 3000 ft
+[z1 = -670.56] ;     m, -2200 ft
+[z2 = -914.4] ;     m, -3000 ft
+[z3 = -1371.6] ; TOC m, -4500 ft
+[z4 = -1402.08] ;     m, -4600 ft
+[z5 = -1645.92] ;     m, -5400 ft
+[z6 = -1676.40] ; BOC m, -5500 ft
+[z7 = -1920.24] ;     m, -6300 ft
+[z8 = -3048] ;    m, -10000 ft
+
+;;; control elements' size
+[del = 15.24] ; m, 50 ft, side length of each zone, try to maintain square
+[nx1 = int(x1/del)] ; number of zones in x-direction, 1
+[nx2 = int(x2/del)] ; 18
+[nx3 = int((x3-x2)/del)] ; 42
+
+[nz1 = int((0-z1)/del)] ; 44
+[nz2 = int((z1-z2)/del)] ; 16
+[nz3 = int((z2-z3)/del)] ; 16
+[nz4 = int((z4-z5)/del)] ; 16
+[nz5 = int((z7-z8)/del)] ; 88
+;;;--------------------create a 2d model domain--------------------
+zone create2d quadrilateral point 0 0 [z1] point 1 [x2] [z1] point 2 0 0 point 3 [x2] 0 ...
+                            size [nx2] [nz1] ratio 1 1 group '1=Overburden'
+zone create2d quadrilateral point 0 [x2] [z1] point 1 [x3] [z1] point 2 [x2] 0 point 3 [x3] 0 ...
+                            size [nx3] [nz1] ratio 1 1 group '1=Overburden'
+zone create2d quadrilateral point 0 0 [z2] point 1 [x2] [z2] point 2 0 [z1] point 3 [x2] [z1] ...
+                            size [nx2] [nz2] ratio 1 1 group '1=Caprock'
+zone create2d quadrilateral point 0 [x2] [z2] point 1 [x3] [z2] point 2 [x2] [z1] point 3 [x3] [z1] ...
+                            size [nx3] [nz2] ratio 1 1 group '1=Caprock'
+                            
+zone create2d sector-quad point 0 0 [z4] point 1 [x2] [z4] point 2 0 [z2] point 3 [x2] [z2] point 4 [x1] [z4] point 5 0 [z3] ...
+                            size [nx1] [nx2*2] [nz3] ratio 1 1 1 dimension 1 1 group '1=Salt' fill group '2=Cav' 
+zone create2d quadrilateral point 0 [x2] [z4] point 1 [x3] [z4] point 2 [x2] [z2] point 3 [x3] [z2] ...
+                            size [nx3] [nx2] ratio 1 1 group '1=Salt'
+zone create2d quadrilateral point 0 0 [z5] point 1 [x1] [z5] point 2 0 [z4] point 3 [x1] [z4] ...
+                            size [nx1] [nz4*2] ratio 1 1 group '2=Cav' group '1=Salt'
+zone create2d quadrilateral point 0 [x1] [z5] point 1 [x2] [z5] point 2 [x1] [z4] point 3 [x2] [z4] ...
+                            size [nz3] [nz4*2] ratio 1 1 group '1=Salt'
+zone create2d quadrilateral point 0 [x2] [z5] point 1 [x3] [z5] point 2 [x2] [z4] point 3 [x3] [z4] ...
+                            size [nx3] [nz4*2] ratio 1 1 group '1=Salt'
+zone create2d sector-quad point 0 0 [z5] point 1 0 [z7] point 2 [x2] [z5] point 3 [x2] [z7] point 4 0 [z6] point 5 [x1] [z5] ...
+                            size [nx1] [nx2*2] [nz3] ratio 1 1 1 dimension 1 1 group '1=Salt' fill group '2=Cav'
+zone create2d quadrilateral point 0 [x2] [z7] point 1 [x3] [z7] point 2 [x2] [z5] point 3 [x3] [z5] ...
+                            size [nx3] [nx2] ratio 1 1 group '1=Salt' 
+
+zone create2d quadrilateral point 0 0 [z8] point 1 [x2] [z8] point 2 0 [z7] point 3 [x2] [z7] ...
+                            size [nx2] [nz5] ratio 1 1 group '1=Salt' 
+zone create2d quadrilateral point 0 [x2] [z8] point 1 [x3] [z8] point 2 [x2] [z7] point 3 [x3] [z7] ...
+                            size [nx3] [nz5] ratio 1 1 group '1=Salt' 
+
+zone attach by-face
+zone face skin
+zone gridpoint merge tolerance-absolute 0.01
+
+;;;--------------------------- save ------------------------------
+model save 'case1_cav_3parts_depth_max_mesh.sav'
+
+;;--------------------constitutive models------------------------
+zone cmodel assign elastic range group 'Overburden'
+zone cmodel assign elastic range group 'Caprock'
+zone cmodel assign power range group 'Salt'
+
+;;;;--------------------- rock properties --------------------------
+;;;;  Density kg/m3
+[D1 = 2050.56]  ;;; Overburden
+[D2 = 2568.01]  ;;; Caprock
+[D3 = 2169.11]  ;;; Salt
+;;;  Young's Modulus  pascal
+[E1 = 7.38E9]  ;;; Overburden
+[E2 = 4.09E10]  ;;; Caprock
+[E3 = 2.44E10]  ;;; Salt
+;;;  Poisson's Ratio
+[V1 = 0.24]  ;;; Overburden
+[V2 = 0.33]  ;;; Caprock
+[V3 = 0.18]  ;;; Salt
+
+;;;  apply poperties
+zone property density [D1] young [E1] poisson [V1] bulk [E1/(3*(1-2*V1))] shear [E1/(2*(1+V1))] range group 'Overburden'
+zone property density [D2] young [E2] poisson [V2] bulk [E2/(3*(1-2*V2))] shear [E2/(2*(1+V2))] range group 'Caprock'
+zone property density [D3] young [E3] poisson [V3] bulk [E3/(3*(1-2*V3))] shear [E3/(2*(1+V3))] range group 'Salt'
+
+;zone property constant-1 5.17E-50 exponent-1 5.5 constant-2 7.61E-45 exponent-2 5.0 range group 'Salt' ; [pa^(-n)]/s
+zone property constant-1 5.17E-50 exponent-1 5.5 range group 'Salt' ; [pa^(-n)]/s
+
+;;;---------------------- apply boundary conditions -------------------------
+;zone gridpoint fix velocity-x range position-x 0 ; fixed
+;zone gridpoint fix velocity-x range position-x [x3]
+;zone gridpoint fix velocity-y range position-y [z8]
+zone gridpoint fix velocity-x range group "west"
+zone gridpoint fix velocity-x range group "east"
+zone gridpoint fix velocity-y range group "bottom"
+
+model gravity 0 -9.80 ; set gravity g, m/s^2
+;model gravity 0 -1 ; set gravity g
+zone initialize-stresses ratio 1.0 ; horizontal stress:vertical stress = 1, hydrostatic stress
+
+;;;-------------- solve model to elastic equilibrium ------------------
+model creep active off
+model solve elastic ratio 1e-6 unbalanced-maximum 1e-10 ; reach instataneous elasticity
+model save "case1_cav_3parts_depth_max_insitu.sav"
+
+;;;;-------------------cavern excavation and apply pore pressure
+zone cmodel assign null range group 'Cav' ; excavate cav
+
+[P0 = 6.21E6]   ; pa ,P_grad = 0.2 psi/ft, 900 psi, at 4500 ft
+zone face apply stress-normal [-P0] range group 'Cav'
+
+;;;---- Initialization of displacement and velocity and creep-time ----
+zone gridpoint initialize displacement (0,0)
+zone gridpoint initialize velocity (0,0)
+model creep time-total 0
+
+;model step 1 ; check code above section
+
+Fish Define closure
+     ;---------------
+     local v1 = 0 
+     local v2 = 0
+     local _zad = zone.head
+
+     loop foreach _zad zone.list
+         ;---------------
+         ; Only Calculate Data For Salt
+         if zone.group(_zad,2)='Cav' then
+         v1 = v1 + zone.area(_zad)
+         v2 = v2 + zone.area.deformed(_zad)
+	     end_if
+         ;---------------
+     end_loop
+     cavclosure = 100 * (v1 - v2) / v1
+;     io.out("-----" + string(closure))
+END	
+     fish history @closure
+     fish history name 'cavclosure' @cavclosure
+
+;      model history name 'ubalf' mechanical unbalanced-maximum
+;      model history name 'ratio' mechanical ratio
+      model history name 'timestep' timestep
+      model history name 'totastep' creep time-total
+      history interval 100
+
+;;;------------------------ Creep Parameters --------------------------
+;;Set Creep Parameters
+model creep active on
+model creep timestep starting 1E-12
+model creep timestep minimum 1E-12
+model creep timestep maximum 5000;;1E-03
+model creep timestep lower-multiplier 1.05
+model creep timestep upper-multiplier 0.95
+model creep timestep upper-bound 5.0E-6
+model creep timestep lower-bound 1.0E-6
+model creep timestep latency 2
+model creep timestep automatic on
+
+model solve creep time-total 1
+model save 'case1_cav_3parts_depth_max_excavate_1s.sav'
+
+model solve creep time-total 15768000
+model save 'case1_cav_3parts_depth_max_excavate_6months.sav'
+
+model solve creep time-total 31536000
+model save 'case1_cav_3parts_depth_max_excavate_1year.sav'
+
+history export 'cavclosure' vs 'totastep' file "CavernsClosure_Depth.csv"
